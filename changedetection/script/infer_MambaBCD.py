@@ -1,5 +1,6 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+import logging
+sys.path.append('/data/mnt/MambaCD')
 
 import argparse
 import os
@@ -7,18 +8,41 @@ import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBCD import ChangeMambaBCD
+from changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBCD import ChangeMambaBCD
 import imageio
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+import changedetection.utils_func.lovasz_loss as L
+
+def setup_logger(log_file_path):
+    """设置日志记录器，同时输出到终端和文件"""
+    logger = logging.getLogger('infer_logger')
+    logger.setLevel(logging.INFO)
+    logger.handlers = []  # 清空已有处理器
+    
+    # 输出到终端
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    console_formatter = logging.Formatter('%(message)s')
+    console_handler.setFormatter(console_formatter)
+    
+    # 输出到文件
+    file_handler = logging.FileHandler(log_file_path, mode='w', encoding='utf-8')
+    file_handler.setLevel(logging.INFO)
+    file_formatter = logging.Formatter('%(asctime)s - %(message)s', '%Y-%m-%d %H:%M:%S')
+    file_handler.setFormatter(file_formatter)
+    
+    logger.addHandler(console_handler)
+    logger.addHandler(file_handler)
+    
+    return logger
 
 class Inference(object):
     def __init__(self, args):
@@ -65,11 +89,19 @@ class Inference(object):
 
         if not os.path.exists(self.change_map_saved_path):
             os.makedirs(self.change_map_saved_path)
+        
+        # 设置日志记录器，log文件与结果文件同级
+        self.log_file_path = os.path.join(args.result_saved_path, args.dataset, args.model_type, 'infer.log')
+        self.logger = setup_logger(self.log_file_path)
+        self.logger.info(f"Result save path: {self.change_map_saved_path}")
+        self.logger.info(f"Log file path: {self.log_file_path}")
 
         if args.resume is not None:
             if not os.path.isfile(args.resume):
+                self.logger.error("=> no checkpoint found at '{}'".format(args.resume))
                 raise RuntimeError("=> no checkpoint found at '{}'".format(args.resume))
             checkpoint = torch.load(args.resume)
+            self.logger.info(f"Loading model from: {args.resume}")
             model_dict = {}
             state_dict = self.deep_model.state_dict()
             for k, v in checkpoint.items():
@@ -77,6 +109,7 @@ class Inference(object):
                     model_dict[k] = v
             state_dict.update(model_dict)
             self.deep_model.load_state_dict(state_dict)
+            self.logger.info("Model loaded successfully")
 
         self.deep_model.eval()
 
@@ -117,9 +150,9 @@ class Inference(object):
         pre = self.evaluator.Pixel_Precision_Rate()
         iou = self.evaluator.Intersection_over_Union()
         kc = self.evaluator.Kappa_coefficient()
-        print(f'Racall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
+        self.logger.info(f'Recall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
               f'F1 score is {f1_score}, IoU is {iou}, Kappa coefficient is {kc}')         
-        print('Inference stage is done!')
+        self.logger.info('Inference stage is done!')
             
 
 

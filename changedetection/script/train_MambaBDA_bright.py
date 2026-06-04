@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
@@ -15,12 +15,12 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import make_data_loader, MultimodalDamageAssessmentDatset
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaMMBDA import ChangeMambaMMBDA
+from changedetection.datasets.make_data_loader import make_data_loader, MultimodalDamageAssessmentDatset
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaMMBDA import ChangeMambaMMBDA
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
-import torch.nn as nn
+import changedetection.utils_func.lovasz_loss as L
+import torch.nn as nn   
 
 class Trainer(object):
     def __init__(self, args):
@@ -131,7 +131,7 @@ class Trainer(object):
             self.optim.step()
 
             if (itera + 1) % 10 == 0:
-                print(f'iter is {itera + 1}, classification loss is {ce_loss_clf + lovasz_loss_clf}')
+                self.logger.info(f'iter is {itera + 1}, classification loss is {ce_loss_clf + lovasz_loss_clf}')
                 if (itera + 1) % 500 == 0:
                     self.deep_model.eval()
                     loc_f1_score_val, harmonic_mean_f1_val, final_OA_val, mIoU_val, IoU_of_each_class_val = self.validation()
@@ -154,12 +154,11 @@ class Trainer(object):
                             'sub class IoU (test)': IoU_of_each_class_test * 100
                         }
                     self.deep_model.train()
-
-        print('The accuracy of the best round is ', best_round)
+                        self.logger.info(f'The accuracy of the best round is {best_round}')
 
 
     def validation(self):
-        print('---------starting validation-----------')
+        self.logger.info('---------starting validation-----------')
         self.evaluator_loc.reset()
         self.evaluator_clf.reset()
         self.evaluator_total.reset()
@@ -207,12 +206,10 @@ class Trainer(object):
         IoU_of_each_class = self.evaluator_total.Intersection_over_Union()
         mIoU = self.evaluator_total.Mean_Intersection_over_Union()
         print(f'OA is {100 * final_OA}, mIoU is {100 * mIoU}, sub class IoU is {100 * IoU_of_each_class}')
-        return loc_f1_score, harmonic_mean_f1, final_OA, mIoU, IoU_of_each_class
+        self.logger.info(f'OA is {100 * final_OA}, mIoU is {100 * mIoU}, sub class IoU is {100 * IoU_of_each_class}')
     
 
-    def test(self):
-        print('---------starting testing-----------')
-        self.evaluator_loc.reset()
+        self.logger.info('---------starting testing-----------')
         self.evaluator_clf.reset()
         self.evaluator_total.reset()
         dataset = MultimodalDamageAssessmentDatset(self.args.test_dataset_path, self.args.test_data_name_list, 256, None, 'test', suffix='.tif')
@@ -255,10 +252,7 @@ class Trainer(object):
         final_OA = self.evaluator_total.Pixel_Accuracy()
         IoU_of_each_class = self.evaluator_total.Intersection_over_Union()
         mIoU = self.evaluator_total.Mean_Intersection_over_Union()
-        print(f'OA is {100 * final_OA}, mIoU is {100 * mIoU}, sub class IoU is {100 * IoU_of_each_class}')
-        return loc_f1_score, harmonic_mean_f1, final_OA, mIoU, IoU_of_each_class
-
-
+        self.logger.info(f'OA is {100 * final_OA}, mIoU is {100 * mIoU}, sub class IoU is {100 * IoU_of_each_class}')
 
 def main():
     parser = argparse.ArgumentParser(description="Training on xBD dataset")

@@ -1,13 +1,12 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from MambaCD.classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
+from classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
 
 
 class ChangeDecoder(nn.Module):
     def __init__(self, encoder_dims, channel_first, norm_layer, ssm_act_layer, mlp_act_layer, **kwargs):
         super(ChangeDecoder, self).__init__()
-
         # Define the VSS Block for Spatio-temporal relationship modelling
         self.st_block_41 = nn.Sequential(
             nn.Conv2d(kernel_size=1, in_channels=encoder_dims[-1] * 2, out_channels=128),
@@ -158,7 +157,6 @@ class ChangeDecoder(nn.Module):
         pre_feat_1, pre_feat_2, pre_feat_3, pre_feat_4 = pre_features
 
         post_feat_1, post_feat_2, post_feat_3, post_feat_4 = post_features
-
         '''
             Stage I
         '''

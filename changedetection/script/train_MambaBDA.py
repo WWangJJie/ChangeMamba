@@ -1,5 +1,5 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+sys.path.append('/data/mnt/MambaCD')
 
 import argparse
 import os
@@ -7,18 +7,18 @@ import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader, DamageAssessmentDatset
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBDA import ChangeMambaBDA
+from changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader, DamageAssessmentDatset
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBDA import ChangeMambaBDA
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+import changedetection.utils_func.lovasz_loss as L
 
 class Trainer(object):
     def __init__(self, args):
@@ -124,7 +124,7 @@ class Trainer(object):
             self.optim.step()
 
             if (itera + 1) % 10 == 0:
-                print(f'iter is {itera + 1}, localization loss is {ce_loss_loc + lovasz_loss_loc}, classification loss is {ce_loss_clf + lovasz_loss_clf}')
+                self.logger.info(f'iter is {itera + 1}, localization loss is {ce_loss_loc + lovasz_loss_loc}, classification loss is {ce_loss_clf + lovasz_loss_clf}')
                 if (itera + 1) % 750 == 0:
                     self.deep_model.eval()
                     loc_f1_score, harmonic_mean_f1, oaf1, damage_f1_score = self.validation()
@@ -135,10 +135,10 @@ class Trainer(object):
                         best_round = [loc_f1_score, harmonic_mean_f1, oaf1, damage_f1_score]
                     self.deep_model.train()
 
-        print('The accuracy of the best round is ', best_round)
+        self.logger.info(f'The accuracy of the best round is {best_round}')
 
     def validation(self):
-        print('---------starting evaluation-----------')
+        self.logger.info('---------starting evaluation-----------')     
         self.evaluator_loc.reset()
         self.evaluator_clf.reset()
         dataset = DamageAssessmentDatset(self.args.test_dataset_path, self.args.test_data_name_list, 256, None, 'test')
@@ -173,13 +173,13 @@ class Trainer(object):
                 labels_clf = labels_clf[labels_loc > 0]
                 self.evaluator_clf.add_batch(labels_clf, output_clf)
 
-        loc_f1_score = self.evaluator_loc.Pixel_F1_score()
-        damage_f1_score = self.evaluator_clf.Damage_F1_socore()
-        harmonic_mean_f1 = len(damage_f1_score) / np.sum(1.0 / damage_f1_score)
-        oaf1 = 0.3 * loc_f1_score + 0.7 * harmonic_mean_f1
-        print(f'lofF1 is {loc_f1_score}, clfF1 is {harmonic_mean_f1}, oaF1 is {oaf1}, '
-              f'sub class F1 score is {damage_f1_score}')
-        return loc_f1_score, harmonic_mean_f1, oaf1, damage_f1_score
+                loc_f1_score = self.evaluator_loc.Pixel_F1_score()
+                damage_f1_score = self.evaluator_clf.Damage_F1_socore()
+                harmonic_mean_f1 = len(damage_f1_score) / np.sum(1.0 / damage_f1_score)
+                oaf1 = 0.3 * loc_f1_score + 0.7 * harmonic_mean_f1
+                self.logger.info(f'lofF1 is {loc_f1_score}, clfF1 is {harmonic_mean_f1}, oaF1 is {oaf1}, '
+                                  f'sub class F1 score is {damage_f1_score}')
+                return loc_f1_score, harmonic_mean_f1, oaf1, damage_f1_score
 
 
 def main():

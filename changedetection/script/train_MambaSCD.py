@@ -1,4 +1,5 @@
 import sys
+import logging
 sys.path.append('/home/songjian/project/MambaCD')
 
 import argparse
@@ -7,19 +8,19 @@ import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaSCD import ChangeMambaSCD
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+from changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaSCD import ChangeMambaSCD
+import changedetection.utils_func.lovasz_loss as L
 from torch.optim.lr_scheduler import StepLR
-from MambaCD.changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
+from changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
 
 class Trainer(object):
     def __init__(self, args):
@@ -139,7 +140,7 @@ class Trainer(object):
             self.scheduler.step()
 
             if (itera + 1) % 10 == 0:
-                print(f'iter is {itera + 1}, change detection loss is {ce_loss_cd + lovasz_loss_cd}, classification loss is {(ce_loss_clf_t1 + ce_loss_clf_t2 + lovasz_loss_clf_t1 + lovasz_loss_clf_t2) / 2}')
+                self.logger.info(f'iter is {itera + 1}, change detection loss is {ce_loss_cd + lovasz_loss_cd}, classification loss is {(ce_loss_clf_t1 + ce_loss_clf_t2 + lovasz_loss_clf_t1 + lovasz_loss_clf_t2) / 2}')
                 if (itera + 1) % 500 == 0:
                     self.deep_model.eval()
                     kappa_n0, Fscd, IoU_mean, Sek, oa = self.validation()
@@ -149,12 +150,14 @@ class Trainer(object):
                         best_kc = Sek
                         best_round = [kappa_n0, Fscd, IoU_mean, Sek, oa ]
                     self.deep_model.train()
-
-        print('The accuracy of the best round is ', best_round)
+                self.logger.info(f'iter is {itera + 1}, change detection loss is {ce_loss_cd + lovasz_loss_cd}, classification loss is {(ce_loss_clf_t1 + ce_loss_clf_t2 + lovasz_loss_clf_t1 + lovasz_loss_clf_t2) / 2}')
+                self.logger.info(f'kappa_n0 is {kappa_n0}, Fscd is {Fscd}, IoU_mean is {IoU_mean}, Sek is {Sek}, oa is {oa}')
+        self.logger.info(f'The accuracy of the best round is {best_round}')
 
     def validation(self):
         print('---------starting evaluation-----------')
         dataset = SemanticChangeDetectionDatset(self.args.test_dataset_path, self.args.test_data_name_list, 256, None, 'test')
+        self.logger.info('---------starting evaluation-----------')
         val_data_loader = DataLoader(dataset, batch_size=1, num_workers=4, drop_last=False)
         torch.cuda.empty_cache()
         acc_meter = AverageMeter()
@@ -198,9 +201,9 @@ class Trainer(object):
                     acc = acc_A
                     acc_meter.update(acc)
 
-        kappa_n0, Fscd, IoU_mean, Sek = SCDD_eval_all(preds_all, labels_all, 37)
-        print(f'Kappa coefficient rate is {kappa_n0}, F1 is {Fscd}, OA is {acc_meter.avg}, '
-              f'mIoU is {IoU_mean}, SeK is {Sek}')
+                kappa_n0, Fscd, IoU_mean, Sek = SCDD_eval_all(preds_all, labels_all, 37)
+                self.logger.info(f'Kappa coefficient rate is {kappa_n0}, F1 is {Fscd}, OA is {acc_meter.avg}, '
+                                  f'mIoU is {IoU_mean}, SeK is {Sek}')
         
         return kappa_n0, Fscd, IoU_mean, Sek, acc_meter.avg
 

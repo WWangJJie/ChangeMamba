@@ -1,23 +1,24 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+sys.path.append('/data/mnt/MambaCD')
 
 import argparse
+import logging
 import os
 import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
-from MambaCD.changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaSCD import ChangeMambaSCD
+from changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaSCD import ChangeMambaSCD
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
-from MambaCD.changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
+import changedetection.utils_func.lovasz_loss as L
+from changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
 from sklearn.metrics import confusion_matrix
 import seaborn as sns
 from tqdm import tqdm
@@ -125,9 +126,9 @@ class Inference(object):
             for k, v in checkpoint.items():
                 if k in state_dict:
                     model_dict[k] = v
+            self.logger.info('pretrained weight has been loaded')
             state_dict.update(model_dict)
             self.deep_model.load_state_dict(state_dict)
-            print('pretrained weight has been loaded')
 
         self.deep_model.eval()
 
@@ -169,10 +170,11 @@ class Inference(object):
                 change_map_T2 = map_labels_to_colors(np.squeeze(preds_B), ori_label_value_dict=ori_label_value_dict, target_label_value_dict=target_label_value_dict)
                 image_name = names[0][0:-4] + f'.png'
 
+                self.logger.info(f'image {image_name} has been saved')
                 imageio.imwrite(os.path.join(self.change_map_T1_saved_path, image_name), change_map_T1.astype(np.uint8))
                 imageio.imwrite(os.path.join(self.change_map_T2_saved_path, image_name), change_map_T2.astype(np.uint8))
     
-        print(f'Inference stage is done!')
+        self.logger.info(f'Inference stage is done!')           
             
 
 

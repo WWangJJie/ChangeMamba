@@ -7,16 +7,16 @@ import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import DamageAssessmentDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBDA import ChangeMambaBDA
+from changedetection.datasets.make_data_loader import DamageAssessmentDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBDA import ChangeMambaBDA    
 import imageio
 import numpy as np
 import seaborn as sns
@@ -176,7 +176,7 @@ class Trainer(object):
         damage_f1_score = self.total_evaluator_clf.Damage_F1_socore()
         harmonic_mean_f1 = len(damage_f1_score) / np.sum(1.0 / damage_f1_score)
         oaf1 = 0.3 * loc_f1_score + 0.7 * harmonic_mean_f1
-        print(f'lofF1 is {loc_f1_score}, clfF1 is {harmonic_mean_f1}, oaF1 is {oaf1}, '
+        self.logger.info(f'lofF1 is {loc_f1_score}, clfF1 is {harmonic_mean_f1}, oaF1 is {oaf1}, '          
               f'sub class F1 score is {damage_f1_score}')
 
 

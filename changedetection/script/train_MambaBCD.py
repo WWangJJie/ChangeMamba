@@ -1,24 +1,51 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+import os
+import logging
+# 获取项目根目录：/data/mnt/MambaCD/changedetection/script -> /data/mnt/MambaCD
+base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, base)
 
-import argparse
+import argparse 
 import os
 import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBCD import ChangeMambaBCD
+from changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBCD import ChangeMambaBCD
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+import changedetection.utils_func.lovasz_loss as L
+
+def setup_logger(log_file_path):
+    """设置日志记录器，同时输出到终端和文件"""
+    logger = logging.getLogger('train_logger')
+    logger.setLevel(logging.INFO)
+    logger.handlers = []  # 清空已有处理器
+    
+    # 输出到终端
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    console_formatter = logging.Formatter('%(message)s')
+    console_handler.setFormatter(console_formatter)
+    
+    # 输出到文件
+    file_handler = logging.FileHandler(log_file_path, mode='w', encoding='utf-8')
+    file_handler.setLevel(logging.INFO)
+    file_formatter = logging.Formatter('%(asctime)s - %(message)s', '%Y-%m-%d %H:%M:%S')
+    file_handler.setFormatter(file_formatter)
+    
+    logger.addHandler(console_handler)
+    logger.addHandler(file_handler)
+    
+    return logger
 
 class Trainer(object):
     def __init__(self, args):
@@ -68,6 +95,12 @@ class Trainer(object):
 
         if not os.path.exists(self.model_save_path):
             os.makedirs(self.model_save_path)
+        
+        # 设置日志记录器，log文件与.pth文件同级
+        self.log_file_path = os.path.join(self.model_save_path, 'train.log')
+        self.logger = setup_logger(self.log_file_path)
+        self.logger.info(f"Model save path: {self.model_save_path}")
+        self.logger.info(f"Log file path: {self.log_file_path}")
 
         if args.resume is not None:
             if not os.path.isfile(args.resume):
@@ -111,21 +144,22 @@ class Trainer(object):
             final_loss.backward()
             self.optim.step()
             if (itera + 1) % 10 == 0:
-                print(f'iter is {itera + 1}, overall loss is {final_loss}')
-                if (itera + 1) % 500 == 0:
+                self.logger.info(f'iter is {itera + 1}, overall loss is {final_loss}')
+                if (itera + 1) % 2000 == 0:
                     self.deep_model.eval()
                     rec, pre, oa, f1_score, iou, kc = self.validation()
                     if kc > best_kc:
                         torch.save(self.deep_model.state_dict(),
                                    os.path.join(self.model_save_path, f'{itera + 1}_model.pth'))
+                        self.logger.info(f'Saved model at iter {itera + 1} with kappa: {kc}')
                         best_kc = kc
                         best_round = [rec, pre, oa, f1_score, iou, kc]
                     self.deep_model.train()
 
-        print('The accuracy of the best round is ', best_round)
+        self.logger.info('The accuracy of the best round is ' + str(best_round))
 
     def validation(self):
-        print('---------starting evaluation-----------')
+        self.logger.info('---------starting evaluation-----------')
         self.evaluator.reset()
         dataset = ChangeDetectionDatset(self.args.test_dataset_path, self.args.test_data_name_list, 256, None, 'test')
         val_data_loader = DataLoader(dataset, batch_size=1, num_workers=4, drop_last=False)
@@ -152,14 +186,14 @@ class Trainer(object):
         pre = self.evaluator.Pixel_Precision_Rate()
         iou = self.evaluator.Intersection_over_Union()
         kc = self.evaluator.Kappa_coefficient()
-        print(f'Racall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
+        self.logger.info(f'Recall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
               f'F1 score is {f1_score}, IoU is {iou}, Kappa coefficient is {kc}')
         return rec, pre, oa, f1_score, iou, kc
 
 
 def main():
     parser = argparse.ArgumentParser(description="Training on SYSU/LEVIR-CD+/WHU-CD dataset")
-    parser.add_argument('--cfg', type=str, default='/home/songjian/project/MambaCD/VMamba/classification/configs/vssm1/vssm_base_224.yaml')
+    parser.add_argument('--cfg', type=str, default='/data/mnt/MambaCD/changedetection/configs/vssm1/vssm_base_224.yaml')
     parser.add_argument(
         "--opts",
         help="Modify config options by adding 'KEY VALUE' pairs. ",
@@ -169,10 +203,10 @@ def main():
     parser.add_argument('--pretrained_weight_path', type=str)
     parser.add_argument('--dataset', type=str, default='SYSU')
     parser.add_argument('--type', type=str, default='train')
-    parser.add_argument('--train_dataset_path', type=str, default='/home/songjian/project/datasets/SYSU/train')
-    parser.add_argument('--train_data_list_path', type=str, default='/home/songjian/project/datasets/SYSU/train_list.txt')
-    parser.add_argument('--test_dataset_path', type=str, default='/home/songjian/project/datasets/SYSU/test')
-    parser.add_argument('--test_data_list_path', type=str, default='/home/songjian/project/datasets/SYSU/test_list.txt')
+    parser.add_argument('--train_dataset_path', type=str, default='/data/mnt/MambaCD/datasets/SYSU/train')
+    parser.add_argument('--train_data_list_path', type=str, default='/data/mnt/MambaCD/datasets/SYSU/train_list.txt')
+    parser.add_argument('--test_dataset_path', type=str, default='/data/mnt/MambaCD/datasets/SYSU/test')
+    parser.add_argument('--test_data_list_path', type=str, default='/data/mnt/MambaCD/datasets/SYSU/test_list.txt')
     parser.add_argument('--shuffle', type=bool, default=True)
     parser.add_argument('--batch_size', type=int, default=16)
     parser.add_argument('--crop_size', type=int, default=256)

@@ -3,8 +3,8 @@ import torch.nn.functional as F
 
 import torch
 import torch.nn as nn
-from MambaCD.changedetection.models.Mamba_backbone import Backbone_VSSM
-from MambaCD.classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
+from changedetection.models.Mamba_backbone import Backbone_VSSM
+from classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
 import os
 import time
 import math
@@ -12,7 +12,7 @@ import copy
 from functools import partial
 from typing import Optional, Callable, Any
 from collections import OrderedDict
-from MambaCD.changedetection.models.ChangeDecoder import ChangeDecoder
+from changedetection.models.ChangeDecoder import ChangeDecoder
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -64,10 +64,13 @@ class ChangeMambaBCD(nn.Module):
 
     def forward(self, pre_data, post_data):
         # Encoder processing
-        pre_features = self.encoder(pre_data)
-        post_features = self.encoder(post_data)
+        # pre_features = self.encoder(pre_data)
+        # post_features = self.encoder(post_data)
+        # Encoder processing with feature alignment and enhancement
+        # 在编码器中进行双时相特征的实时对齐和增强
+        pre_features, post_features = self.encoder.forward_with_alignment(pre_data, post_data)
 
-        # Decoder processing - passing encoder outputs to the decoder
+        # Decoder processing - passing aligned and enhanced features to the decoder
         output = self.decoder(pre_features, post_features)
 
         output = self.main_clf(output)

@@ -1,11 +1,11 @@
 import torch
-from MambaCD.changedetection.models.Mamba_backbone import Backbone_VSSM
-from MambaCD.classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
+from changedetection.models.Mamba_backbone import Backbone_VSSM
+from changedetection.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
 
 import torch.nn as nn
 import torch.nn.functional as F
-from MambaCD.changedetection.models.ChangeDecoder_BRIGHT import ChangeDecoder
-from MambaCD.changedetection.models.SemanticDecoder import SemanticDecoder
+from changedetection.models.ChangeDecoder_BRIGHT import ChangeDecoder
+from changedetection.models.SemanticDecoder import SemanticDecoder
 
 
 class ChangeMambaMMBDA(nn.Module):
@@ -29,7 +29,7 @@ class ChangeMambaMMBDA(nn.Module):
 
         self.channel_first = self.encoder_1.channel_first
 
-        print(self.channel_first)
+        self.logger.info(self.channel_first)
 
         norm_layer: nn.Module = _NORMLAYERS.get(kwargs['norm_layer'].lower(), None)        
         ssm_act_layer: nn.Module = _ACTLAYERS.get(kwargs['ssm_act_layer'].lower(), None)
