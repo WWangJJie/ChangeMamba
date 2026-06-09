@@ -1,29 +1,40 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+sys.path.append('/data/mnt/MambaCD')
 
 import argparse
 import os
 import time
+import logging
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBCD import ChangeMambaBCD
+from changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBCD import ChangeMambaBCD
 import imageio
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+import changedetection.utils_func.lovasz_loss as L
 
 class Inference(object):
     def __init__(self, args):
         self.args = args
         config = get_config(args)
+        
+        # 设置日志记录器
+        self.logger = logging.getLogger('InferenceMambaBCD')
+        self.logger.setLevel(logging.INFO)
+        if not self.logger.handlers:
+            console_handler = logging.StreamHandler()
+            console_handler.setLevel(logging.INFO)
+            formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+            console_handler.setFormatter(formatter)
+            self.logger.addHandler(console_handler)
 
         self.evaluator = Evaluator(num_class=2)
 
@@ -117,9 +128,8 @@ class Inference(object):
         pre = self.evaluator.Pixel_Precision_Rate()
         iou = self.evaluator.Intersection_over_Union()
         kc = self.evaluator.Kappa_coefficient()
-        print(f'Racall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
-              f'F1 score is {f1_score}, IoU is {iou}, Kappa coefficient is {kc}')         
-        print('Inference stage is done!')
+        self.logger.info(f'Inference results - Recall: {rec:.4f}, Precision: {pre:.4f}, OA: {oa:.4f}, F1: {f1_score:.4f}, IoU: {iou:.4f}, Kappa: {kc:.4f}')
+        self.logger.info('Inference stage is done!')
             
 
 

@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from MambaCD.classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
+from classification.models.vmamba import VSSM, LayerNorm2d, VSSBlock, Permute
 
 
 class ChangeDecoder(nn.Module):
@@ -9,16 +9,21 @@ class ChangeDecoder(nn.Module):
         super(ChangeDecoder, self).__init__()
 
         # Define the VSS Block for Spatio-temporal relationship modelling
-        self.st_block_41 = nn.Sequential(
-            nn.Conv2d(kernel_size=1, in_channels=encoder_dims[-1] * 2, out_channels=128),
-            Permute(0, 2, 3, 1) if not channel_first else nn.Identity(),
-            VSSBlock(hidden_dim=128, drop_path=0.1, norm_layer=norm_layer, channel_first=channel_first,
-                ssm_d_state=kwargs['ssm_d_state'], ssm_ratio=kwargs['ssm_ratio'], ssm_dt_rank=kwargs['ssm_dt_rank'], ssm_act_layer=ssm_act_layer,
-                ssm_conv=kwargs['ssm_conv'], ssm_conv_bias=kwargs['ssm_conv_bias'], ssm_drop_rate=kwargs['ssm_drop_rate'], ssm_init=kwargs['ssm_init'],
-                forward_type=kwargs['forward_type'], mlp_ratio=kwargs['mlp_ratio'], mlp_act_layer=mlp_act_layer, mlp_drop_rate=kwargs['mlp_drop_rate'],
-                gmlp=kwargs['gmlp'], use_checkpoint=kwargs['use_checkpoint']),
-            Permute(0, 3, 1, 2) if not channel_first else nn.Identity(),
-        )
+        # self.st_block_41 = nn.Sequential(
+        #     nn.Conv2d(kernel_size=1, in_channels=encoder_dims[-1] * 2, out_channels=128),
+        #     Permute(0, 2, 3, 1) if not channel_first else nn.Identity(),
+        #     VSSBlock(hidden_dim=128, drop_path=0.1, norm_layer=norm_layer, channel_first=channel_first,
+        #         ssm_d_state=kwargs['ssm_d_state'], ssm_ratio=kwargs['ssm_ratio'], ssm_dt_rank=kwargs['ssm_dt_rank'], ssm_act_layer=ssm_act_layer,
+        #         ssm_conv=kwargs['ssm_conv'], ssm_conv_bias=kwargs['ssm_conv_bias'], ssm_drop_rate=kwargs['ssm_drop_rate'], ssm_init=kwargs['ssm_init'],
+        #         forward_type=kwargs['forward_type'], mlp_ratio=kwargs['mlp_ratio'], mlp_act_layer=mlp_act_layer, mlp_drop_rate=kwargs['mlp_drop_rate'],
+        #         gmlp=kwargs['gmlp'], use_checkpoint=kwargs['use_checkpoint']),
+        #     Permute(0, 3, 1, 2) if not channel_first else nn.Identity(),
+        # )
+        # =================================================================================================
+        # Integrated Fusion Block
+        from changedetection.models.integrated_fusion import IntegratedSelectiveFusion
+        self.st_block_41 = IntegratedSelectiveFusion(channels=encoder_dims[-1])
+        # ==================================================================================
         self.st_block_42 = nn.Sequential(
             nn.Conv2d(kernel_size=1, in_channels=encoder_dims[-1], out_channels=128),
             Permute(0, 2, 3, 1) if not channel_first else nn.Identity(),
@@ -162,7 +167,15 @@ class ChangeDecoder(nn.Module):
         '''
             Stage I
         '''
-        p41 = self.st_block_41(torch.cat([pre_feat_4, post_feat_4], dim=1))
+        # p41 = self.st_block_41(torch.cat([pre_feat_4, post_feat_4], dim=1))
+        # ======================================================
+        p41_result = self.st_block_41(pre_feat_4, post_feat_4)
+        if isinstance(p41_result, tuple):
+            p41, class_logits_41 = p41_result
+        else:
+            p41 = p41_result
+            class_logits_41 = None
+        # ========================================================
         B, C, H, W = pre_feat_4.size()
         # Create an empty tensor of the correct shape (B, C, H, 2*W)
         ct_tensor_42 = torch.empty(B, C, H, 2*W).cuda()

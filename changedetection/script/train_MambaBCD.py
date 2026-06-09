@@ -1,28 +1,93 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+import os
+import logging
+
+# 获取当前脚本所在目录的父目录（即项目根目录）
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(os.path.dirname(script_dir))
+sys.path.append(project_root)
 
 import argparse
-import os
 import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from MambaCD.changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaBCD import ChangeMambaBCD
+from changedetection.datasets.make_data_loader import ChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaBCD import ChangeMambaBCD
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
+import changedetection.utils_func.lovasz_loss as L
+
+
+class LoggerWriter:
+    """用于将print输出重定向到日志文件"""
+    def __init__(self, logger, level=logging.INFO):
+        self.logger = logger
+        self.level = level
+        self.buffer = ''
+    
+    def write(self, message):
+        # 过滤纯换行和tqdm进度条刷新
+        message = message.strip()
+        if message and not message.startswith('\r'):
+            self.logger.log(self.level, message)
+    
+    def flush(self):
+        pass
+
+
+def setup_logging(log_dir, log_file_name=None):
+    """设置日志记录器"""
+    if log_file_name is None:
+        log_file_name = f'training_{time.strftime("%Y%m%d_%H%M%S")}.log'
+    
+    log_path = os.path.join(log_dir, log_file_name)
+    
+    # 创建日志记录器
+    logger = logging.getLogger('ChangeMambaBCD')
+    logger.setLevel(logging.INFO)
+    
+    # 移除已存在的handler，避免重复
+    if logger.handlers:
+        for handler in logger.handlers[:]:
+            handler.close()
+            logger.removeHandler(handler)
+    
+    # 创建文件handler
+    file_handler = logging.FileHandler(log_path, encoding='utf-8')
+    file_handler.setLevel(logging.INFO)
+    
+    # 创建控制台handler
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    
+    # 设置日志格式
+    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    file_handler.setFormatter(formatter)
+    console_handler.setFormatter(formatter)
+    
+    # 添加handler
+    logger.addHandler(file_handler)
+    logger.addHandler(console_handler)
+    
+    # 重定向print到日志
+    sys.stdout = LoggerWriter(logger, logging.INFO)
+    sys.stderr = LoggerWriter(logger, logging.INFO)  # 修改为INFO级别，避免tqdm进度条被标记为ERROR
+    
+    return logger, log_path
+
 
 class Trainer(object):
-    def __init__(self, args):
+    def __init__(self, args, logger=None):
         self.args = args
+        self.logger = logger if logger else logging.getLogger('ChangeMambaBCD')
         config = get_config(args)
 
         self.train_data_loader = make_data_loader(args)
@@ -110,9 +175,11 @@ class Trainer(object):
 
             final_loss.backward()
             self.optim.step()
+            
+            # 记录loss值到日志文件
             if (itera + 1) % 10 == 0:
-                print(f'iter is {itera + 1}, overall loss is {final_loss}')
-                if (itera + 1) % 500 == 0:
+                self.logger.info(f'iter: {itera + 1}, ce_loss: {ce_loss_1.item():.4f}, lovasz_loss: {lovasz_loss.item():.4f}, overall_loss: {final_loss.item():.4f}')
+                if (itera + 1) % 1000 == 0:
                     self.deep_model.eval()
                     rec, pre, oa, f1_score, iou, kc = self.validation()
                     if kc > best_kc:
@@ -122,10 +189,10 @@ class Trainer(object):
                         best_round = [rec, pre, oa, f1_score, iou, kc]
                     self.deep_model.train()
 
-        print('The accuracy of the best round is ', best_round)
+        self.logger.info(f'The accuracy of the best round is: {best_round}')
 
     def validation(self):
-        print('---------starting evaluation-----------')
+        self.logger.info('---------starting evaluation-----------')
         self.evaluator.reset()
         dataset = ChangeDetectionDatset(self.args.test_dataset_path, self.args.test_data_name_list, 256, None, 'test')
         val_data_loader = DataLoader(dataset, batch_size=1, num_workers=4, drop_last=False)
@@ -152,8 +219,7 @@ class Trainer(object):
         pre = self.evaluator.Pixel_Precision_Rate()
         iou = self.evaluator.Intersection_over_Union()
         kc = self.evaluator.Kappa_coefficient()
-        print(f'Racall rate is {rec}, Precision rate is {pre}, OA is {oa}, '
-              f'F1 score is {f1_score}, IoU is {iou}, Kappa coefficient is {kc}')
+        self.logger.info(f'Validation results - Recall: {rec:.4f}, Precision: {pre:.4f}, OA: {oa:.4f}, F1: {f1_score:.4f}, IoU: {iou:.4f}, Kappa: {kc:.4f}')
         return rec, pre, oa, f1_score, iou, kc
 
 
@@ -200,8 +266,25 @@ def main():
         test_data_name_list = [data_name.strip() for data_name in f]
     args.test_data_name_list = test_data_name_list
 
-    trainer = Trainer(args)
+    # 创建模型保存目录（需要在设置日志前创建）
+    model_save_path = os.path.join(args.model_param_path, args.dataset,
+                                   args.model_type + '_' + str(time.time()))
+    if not os.path.exists(model_save_path):
+        os.makedirs(model_save_path)
+    
+    # 设置日志记录器（与检查点文件同目录）
+    logger, log_path = setup_logging(model_save_path)
+    logger.info(f"Training started. Log file: {log_path}")
+    logger.info(f"Model save path: {model_save_path}")
+    
+    # 更新args中的模型保存路径（确保Trainer使用相同的路径）
+    args.model_param_path = args.model_param_path  # 保持原有参数
+    
+    trainer = Trainer(args, logger)
+    trainer.model_save_path = model_save_path  # 确保Trainer使用相同的路径
     trainer.training()
+    
+    logger.info("Training completed.")
 
 
 if __name__ == "__main__":

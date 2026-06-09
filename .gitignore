@@ -5,6 +5,7 @@ __pycache__/
 *.log
 LEVIR-CD+/
 SYSU/
-saved_models/
 .DS_Store
-**/saved_models/
+changedetection/checkpoints/changed_models/
+changedetection/checkpoints/fuxian/
+changedetection/results/changed_models/

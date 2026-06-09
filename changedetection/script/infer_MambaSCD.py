@@ -1,23 +1,27 @@
 import sys
-sys.path.append('/home/songjian/project/MambaCD')
+import os
+
+# 获取当前脚本所在目录的父目录（即项目根目录）
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(os.path.dirname(script_dir))
+sys.path.append(project_root)
 
 import argparse
-import os
 import time
 
 import numpy as np
 
-from MambaCD.changedetection.configs.config import get_config
+from changedetection.configs.config import get_config
 
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
-from MambaCD.changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
-from MambaCD.changedetection.utils_func.metrics import Evaluator
-from MambaCD.changedetection.models.ChangeMambaSCD import ChangeMambaSCD
+from changedetection.datasets.make_data_loader import SemanticChangeDetectionDatset, make_data_loader
+from changedetection.utils_func.metrics import Evaluator
+from changedetection.models.ChangeMambaSCD import ChangeMambaSCD
 
-import MambaCD.changedetection.utils_func.lovasz_loss as L
-from MambaCD.changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
+import changedetection.utils_func.lovasz_loss as L
+from changedetection.utils_func.mcd_utils import accuracy, SCDD_eval_all, AverageMeter
 from sklearn.metrics import confusion_matrix
 import seaborn as sns
 from tqdm import tqdm
